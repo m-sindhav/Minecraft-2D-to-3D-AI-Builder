@@ -18,6 +18,10 @@ def demonstrate_numpy():
     print(f"\nMatrix:\n{matrix}")
     print(f"Matrix shape: {matrix.shape}")
 
+def farewell(name):
+    """Say goodbye"""
+    return f"Goodbye, {name}! Keep coding!"
+
 def main():
     print("=== Python with NumPy ===")
     user_name = input("What's your name? ")
@@ -26,10 +30,12 @@ def main():
 
     demonstrate_numpy()
 
-    # Do a simple calculation
     num1 = float(input("\nEnter first number: "))
     num2 = float(input("Enter second number: "))
     print(f"{num1} + {num2} = {num1 + num2}")
 
+    print(f"\n{farewell(user_name)}")
+
 if __name__ == "__main__":
     main()
+    
