@@ -23,7 +23,7 @@ def spawn_bot():
 
     if BOT_INSTANCE is None:
         BOT_INSTANCE = BuilderBot(username)
-        print("✅ Bot started")
+        print("Bot started")
         return jsonify({"status": "Bot started"})
     else:
         return jsonify({"status": "Bot already running"})
@@ -35,24 +35,24 @@ def build():
     global BOT_INSTANCE
 
     if BOT_INSTANCE is None:
-        print("❌ No bot instance")
+        print("No bot instance")
         return jsonify({"error": "no_bot"}), 400
 
     data = request.get_json()
-    print("📥 RECEIVED DATA:", data)
+    print("RECEIVED DATA:", data)
 
     data = complete_schematic(data)
 
     if data is None:
-        print("❌ Invalid JSON after cleanup")
+        print("Invalid JSON after cleanup")
         return jsonify({"error": "invalid_json"}), 400
 
-    print("✅ VALID DATA")
+    print(" VALID DATA")
 
     build_from_json(BOT_INSTANCE.bot, data)
 
     num_blocks = len(data.get("blocks", []))
-    print(f"🚧 Building {num_blocks} blocks")
+    print(f" Building {num_blocks} blocks")
 
     return jsonify({"status": "built", "blocks": num_blocks})
 
