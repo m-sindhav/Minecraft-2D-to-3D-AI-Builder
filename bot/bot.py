@@ -1,19 +1,19 @@
-from javascript import require, On # mineflayer is a javascript package
+from javascript import require, On
 from dotenv import load_dotenv
 import os
 import socket
 
 load_dotenv(override=True)
-claude_key = os.getenv("ANTHROPIC_API_KEY")
 
 mineflayer = require("mineflayer")
 
 
 class BuilderBot:
-    def __init__(self, username):
+    def __init__(self, username, on_disconnect=None):
+        self.username = username
+        self.on_disconnect = on_disconnect
 
-        mineflayer = require("mineflayer")
-
+        # Get local IP (for Minecraft LAN connection)
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ip = s.getsockname()[0]
@@ -21,7 +21,7 @@ class BuilderBot:
 
         try:
             host = ip
-            port = 54569
+            port = 54569  # make sure this matches your Minecraft port
             name = "R2D2"
 
             self.bot = mineflayer.createBot({
@@ -30,22 +30,21 @@ class BuilderBot:
                 "username": name,
             })
 
-            self.username = username
             self.setup_listeners()
 
         except Exception as e:
-            print("Failed to start bot")
+            print("❌ Failed to start bot")
             print(e)
-        
+
     def setup_listeners(self):
 
         @On(self.bot, "spawn")
         def handle_spawn(*args):
+            print("✅ Bot spawned")
             self.bot.chat(f"/tp {self.username}")
 
         @On(self.bot, "chat")
         def on_chat(this, sender, message, *args):
-
             if sender == self.bot.username:
                 return
 
@@ -56,4 +55,11 @@ class BuilderBot:
 
         @On(self.bot, "end")
         def on_end(*args):
-            print("Bot disconnected.")
+            print("⚠️ Bot disconnected.")
+
+            # ✅ critical for fixing restart bug
+            if self.on_disconnect:
+                try:
+                    self.on_disconnect()
+                except Exception as e:
+                    print("Error in disconnect callback:", e)

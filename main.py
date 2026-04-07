@@ -1,16 +1,15 @@
-import streamlit as st
+import streamlit as st 
 from PIL import Image
-import requests
-from io import BytesIO
 import json
 import numpy as np
-import matplotlib.pyplot as plt
-import io
+import requests
 
 from transformers import pipeline
 
-from utils import resize_image, call_build, describe_depth_zones
+from utils import resize_image, quantize_image, call_build, rgb_to_block, block_preview_image
 from claude_client import call_analyzer
+
+BOT_URL = "http://localhost:5000"
 
 
 @st.cache_resource
@@ -21,8 +20,7 @@ def load_depth_model():
     )
 
 
-def normalize_depth(grid: np.ndarray) -> np.ndarray:
-    """Normalize raw depth values into [0, 1]."""
+def normalize_depth(grid):
     grid = grid.astype("float32")
     min_val = grid.min()
     max_val = grid.max()
@@ -32,19 +30,41 @@ def normalize_depth(grid: np.ndarray) -> np.ndarray:
     return np.zeros_like(grid)
 
 
-def scale_to_minecraft(normalized: np.ndarray, max_z: int = 10) -> np.ndarray:
-    """Scale normalized depth values into integer Minecraft z coordinates."""
-    return (normalized * max_z).astype(int)
+def scale_to_minecraft(normalized, max_z=10):
+    return np.rint(normalized * max_z).astype(int)
 
 
+def generate_blocks_from_image(img, depth_map):
+    blocks = []
+    pixels = np.array(img)
+    h, w, _ = pixels.shape
+
+    for y in range(h):
+        for x in range(w):
+            r, g, b = pixels[y][x]
+            block_type = rgb_to_block(r, g, b)
+            z = int(depth_map[y][x])
+
+            blocks.append({
+                "block_type": block_type,
+                "x": x,
+                "y": h - y,
+                "z": z
+            })
+
+    return {"schematic_name": "generated_build", "blocks": blocks}
+
+
+# ✅ ADD THIS FUNCTION BACK
 def call_starter(username: str):
-    url = "http://localhost:5000/spawn_bot"
+    url = f"{BOT_URL}/bot"
     params = {"username": username}
 
     try:
         response = requests.get(url, params=params)
         if response.status_code == 200:
-            st.success("Bot started!")
+            data = response.json()
+            st.success(f"Bot status: {data.get('status')}")
         else:
             st.error(f"API failed: {response.status_code}")
     except requests.exceptions.RequestException as e:
@@ -52,128 +72,73 @@ def call_starter(username: str):
 
 
 def main():
-    if "build_data" not in st.session_state:
-        st.session_state.build_data = None
-
     st.title("Minecraft Image Builder")
 
+    # ---------------- USERNAME + BOT ----------------
     username = st.text_input("Minecraft Username")
+
     if st.button("Start Bot"):
-        call_starter(username)
+        if username:
+            call_starter(username)
+        else:
+            st.error("Enter username")
 
-    build_mode = st.radio(
-        "Build Mode",
-        ["Preview Only", "Auto Build"],
-        horizontal=True
-    )
+    st.divider()
 
-    max_z = st.slider("Max Minecraft Depth (z)", min_value=5, max_value=20, value=10)
+    # ---------------- SETTINGS ----------------
+    max_z = st.slider("Depth", 5, 20, 10)
+    resolution = st.slider("Resolution", 24, 96, 64)
+    colors = st.slider("Palette Colors", 8, 24, 16)
 
-    uploaded_img = st.file_uploader("Choose an image")
+    st.info("Upload an image to begin")
 
-    if uploaded_img is not None:
-        try:
+    uploaded = st.file_uploader("Upload image")
+
+    if uploaded:
+        original = Image.open(uploaded).convert("RGB")
+
+        img = resize_image(original, resolution)
+        img = quantize_image(img, colors)
+
+        st.image(img, caption="Processed")
+
+        preview = block_preview_image(img)
+        st.image(preview, caption="Block Preview")
+
+        # ✅ Lazy load model
+        with st.spinner("Loading depth model (first time only)..."):
             depth_estimator = load_depth_model()
 
-            img_bytes = BytesIO(uploaded_img.read())
-            img = Image.open(img_bytes).convert("RGB")
-            img = resize_image(img)
+        depth_input = resize_image(original, 128, sharpen=False)
+        depth = depth_estimator(depth_input)["depth"]
+        depth = depth.resize(img.size)
+        depth_np = np.array(depth)
 
-            st.image(img, caption="Uploaded Image", use_container_width=True)
+        depth_np = depth_np.max() - depth_np
 
-            # Depth estimation
-            depth = depth_estimator(img)["depth"]
-            depth = depth.resize((16, 16), Image.BILINEAR)
-            depth_np = np.array(depth)
+        scaled = scale_to_minecraft(normalize_depth(depth_np), max_z)
 
-            # Flip if needed so lower z = closer/front
-            depth_np = depth_np.max() - depth_np
+        base = generate_blocks_from_image(img, scaled)
 
-            normalized_depth = normalize_depth(depth_np)
-            scaled_depth = scale_to_minecraft(normalized_depth, max_z=max_z)
+        with st.spinner("Improving structure with Claude..."):
+            result = call_analyzer(base)
 
-            # Raw depth grid string for Claude
-            depth_str = json.dumps(scaled_depth.tolist())
+        if result["type"] == "complete":
+            build_data = result["data"]
+            st.success("Claude improved structure")
+        else:
+            build_data = base
+            st.warning("Claude failed — using base build")
 
-            # Bonus: depth zones description
-            depth_zones = describe_depth_zones(scaled_depth)
+        st.session_state.build_data = build_data
 
-            st.subheader("Depth Grid (for debugging)")
-            depth_lines = [" ".join(map(str, row)) for row in scaled_depth]
-            st.text("\n".join(depth_lines))
+        st.success(f"Blocks: {len(build_data['blocks'])}")
 
-            if st.checkbox("Show depth map"):
-                fig, ax = plt.subplots()
-                ax.imshow(scaled_depth, cmap="plasma")
-                ax.set_title("Depth Map (darker = farther)")
-                ax.axis("off")
-
-                buf = io.BytesIO()
-                plt.savefig(buf, format="png", bbox_inches="tight")
-                plt.close(fig)
-                buf.seek(0)
-                st.image(buf)
-
-            resized_bytes = BytesIO()
-            img.save(resized_bytes, format="WEBP")
-            resized_bytes.seek(0)
-
-            status_placeholder = st.empty()
-            error_placeholder = st.empty()
-
-            blocks_built = []
-            batch = []
-            BATCH_SIZE = 25
-
-            for result in call_analyzer(
-                uploaded_file=uploaded_img,
-                resized_bytes=resized_bytes,
-                depth_str=depth_str,
-                depth_zones=depth_zones,
-                max_z=max_z,
-            ):
-                if result["type"] == "block":
-                    block = result["data"]
-                    blocks_built.append(block)
-                    batch.append(block)
-
-                    if len(batch) >= BATCH_SIZE and build_mode == "Auto Build":
-                        build_payload = {
-                            "schematic_name": "streaming_build",
-                            "blocks": batch,
-                        }
-                        st.session_state.build_data = build_payload
-                        call_build(button=False)
-                        batch = []
-
-                    status_placeholder.text(f"Generated {len(blocks_built)} blocks...")
-
-                elif result["type"] == "complete":
-                    if batch and build_mode == "Auto Build":
-                        build_payload = {
-                            "schematic_name": "streaming_build",
-                            "blocks": batch,
-                        }
-                        st.session_state.build_data = build_payload
-                        call_build(button=False)
-
-                    st.session_state.build_data = result["data"]
-                    status_placeholder.success(
-                        f"Complete! {len(result['data'].get('blocks', []))} blocks"
-                    )
-
-                elif result["type"] == "error":
-                    error_placeholder.error("Parsing error occurred. Build may be incomplete.")
-                    st.code(result["data"])
-
-        except Exception as e:
-            st.error(f"Error: {e}")
-
-    if st.session_state.build_data is not None:
+    if "build_data" in st.session_state:
         st.subheader("Build Preview")
-        st.code(json.dumps(st.session_state.build_data, indent=2), language="json")
+        st.code(json.dumps(st.session_state.build_data, indent=2))
 
-        if st.button("BUILD NOW"):
+        if st.button("BUILD"):
             call_build()
 
 

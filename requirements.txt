@@ -1,8 +1,10 @@
-anthropic
-dotenv
 streamlit
-javascript
-flask
+pillow
+requests
+numpy
+matplotlib
 transformers
 torch
-gunicorn
+torchvision
+python-dotenv
+anthropic
