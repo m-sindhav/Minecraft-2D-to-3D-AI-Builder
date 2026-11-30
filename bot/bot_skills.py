@@ -3,7 +3,6 @@ import time
 
 
 def place_block(bot, block_type, x, y, z, direction=False):
-
     valid_directions = {"north", "south", "east", "west"}
 
     if direction in valid_directions:
@@ -14,8 +13,12 @@ def place_block(bot, block_type, x, y, z, direction=False):
     bot.chat(command)
 
 
-def build_from_json(bot, json_data):
+def fill_blocks(bot, block_type, x1, y1, z1, x2, y2, z2):
+    command = f"/fill {x1} {y1} {z1} {x2} {y2} {z2} {block_type}"
+    bot.chat(command)
 
+
+def build_from_json(bot, json_data):
     pos = bot.entity.position
 
     base_x = int(pos.x)
@@ -24,8 +27,10 @@ def build_from_json(bot, json_data):
 
     minecraft_build = MinecraftBuild.model_validate(json_data)
 
-    for block in minecraft_build.blocks:
+    operations = 0
 
+    # No big fills: place everything steadily
+    for i, block in enumerate(minecraft_build.blocks):
         direction = getattr(block, "facing", False)
 
         place_block(
@@ -37,4 +42,11 @@ def build_from_json(bot, json_data):
             direction,
         )
 
-        time.sleep(0.1)
+        operations += 1
+        time.sleep(0.008)
+
+        if i % 100 == 0 and i != 0:
+            print(f"Placed {i} blocks, cooling down...")
+            time.sleep(0.25)
+
+    return operations

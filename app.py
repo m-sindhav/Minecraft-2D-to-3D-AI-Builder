@@ -52,12 +52,11 @@ def build():
 
     print("VALID DATA")
 
-    build_from_json(BOT_INSTANCE.bot, data)
+    operations = build_from_json(BOT_INSTANCE.bot, data)
 
-    num_blocks = len(data.get("blocks", []))
-    print(f"Building {num_blocks} blocks")
+    print(f"Sending {operations} operations")
 
-    return jsonify({"status": "built", "blocks": num_blocks})
+    return jsonify({"status": "built", "operations": operations})
 
 
 if __name__ == "__main__":
