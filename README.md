@@ -4,8 +4,6 @@ A Streamlit app that turns 2D images into 3D Minecraft builds. Upload an image, 
  
 Built for the MSU AI Club. Won 1st place at the Final Showcase.
  
-<!-- Add a screenshot or GIF here, e.g. ![Demo](screenshots/demo.png) -->
- 
 ## How it works
  
 1. **Resize and sharpen.** The image is scaled down (Low / Medium / High quality = 36 / 39 / 43 pixels max) with Lanczos resampling and sharpened so edges survive.
