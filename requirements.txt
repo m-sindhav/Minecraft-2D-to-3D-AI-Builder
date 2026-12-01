@@ -8,4 +8,6 @@ torch
 torchvision
 python-dotenv
 anthropic
+javascript
 flask
+pydantic

@@ -21,7 +21,7 @@ class BuilderBot:
 
         try:
             host = ip
-            port = 54569  # make sure this matches your Minecraft port
+            port = int(os.environ.get("MC_PORT", 54569))  # make sure this matches your Minecraft port
             name = "R2D2"
 
             self.bot = mineflayer.createBot({
