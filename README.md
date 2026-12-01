@@ -1,8 +1,5 @@
 # Minecraft Image Builder
  
-A Streamlit app that turns 2D images into 3D Minecraft builds. Upload an image, and the app converts it into a block schematic and sends it to a bot server that places the blocks in-game.
-# Minecraft Image Builder
- 
 A Streamlit app that turns 2D images into 3D Minecraft builds. Upload an image, and the app converts it into a block schematic and sends it to a Flask bot server, which uses a Mineflayer bot to place the blocks in-game.
  
 Built for the MSU AI Club. Won 1st place at the Final Showcase.
